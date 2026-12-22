@@ -169,7 +169,7 @@ The EC2 instance ID will output from the `terraform apply` command. Keep track o
 Now visit your Calibre-Web-Automated instance in a browser at the specified domain name.
 
 Login with creds:
-* admin/admin_pass from `terraform.tfvars`
+* admin_email/admin_pass from `terraform.tfvars`
 
 <details>
   <summary>Troubleshooting notes:</summary><br>
@@ -277,37 +277,6 @@ Books from Calibre-Web-Automated and will be synced to Kobo when "Sync Now" is c
 
 **⚠️ Note that any sideloaded books synced from Calibre desktop to the Kobo will be duplicated on the Kobo upon syncing ⚠️**.
 
-Example script output
-```
-jordan@Jordans-MacBook-Pro calibre-web-aws % make kobo-migrate
-.venv/bin/pip install -r requirements.txt
-Requirement already satisfied: boto3==1.42.32 in ./.venv/lib/python3.11/site-packages (from -r requirements.txt (line 1)) (1.42.32)
-Requirement already satisfied: botocore<1.43.0,>=1.42.32 in ./.venv/lib/python3.11/site-packages (from boto3==1.42.32->-r requirements.txt (line 1)) (1.42.32)
-Requirement already satisfied: jmespath<2.0.0,>=0.7.1 in ./.venv/lib/python3.11/site-packages (from boto3==1.42.32->-r requirements.txt (line 1)) (1.1.0)
-Requirement already satisfied: s3transfer<0.17.0,>=0.16.0 in ./.venv/lib/python3.11/site-packages (from boto3==1.42.32->-r requirements.txt (line 1)) (0.16.0)
-Requirement already satisfied: python-dateutil<3.0.0,>=2.1 in ./.venv/lib/python3.11/site-packages (from botocore<1.43.0,>=1.42.32->boto3==1.42.32->-r requirements.txt (line 1)) (2.9.0.post0)
-Requirement already satisfied: urllib3!=2.2.0,<3,>=1.25.4 in ./.venv/lib/python3.11/site-packages (from botocore<1.43.0,>=1.42.32->boto3==1.42.32->-r requirements.txt (line 1)) (2.6.3)
-Requirement already satisfied: six>=1.5 in ./.venv/lib/python3.11/site-packages (from python-dateutil<3.0.0,>=2.1->botocore<1.43.0,>=1.42.32->boto3==1.42.32->-r requirements.txt (line 1)) (1.17.0)
-
-[notice] A new release of pip available: 22.3.1 -> 25.3
-[notice] To update, run: python3.11 -m pip install --upgrade pip
-.venv/bin/python ./scripts/kobo/migrate.py \
-                --kobo-db /Volumes/KOBOeReader/.kobo/KoboReader.sqlite \
-                --instance i-0932ed6e3c5f988ae \
-                --title "Flash Boys: A Wall Street Revolt" \
-                --shelf "Test Sync 1" \
-                --dry-run
-Found 1 sideloaded candidates
-CONVERT: Flash Boys: A Wall Street Revolt
-  file:///mnt/onboard/Lewis, Michael/Flash Boys_ A Wall Street Revolt - Michael Lewis.kepub.epub → a03c5556-cb85-4f42-ac08-bfc308705b7f
-NOTE: Will add books to existing shelf 'Test Sync 1'
-
-Proceed with dry-run? [y/N]y
-
-DRY RUN COMPLETE — no changes written
-jordan@Jordans-MacBook-Pro calibre-web-aws %
-```
-
 <details>
   <summary>See details to safely transition from Calibre desktop to Calibre-Web:</summary><br>
 
@@ -332,12 +301,6 @@ jordan@Jordans-MacBook-Pro calibre-web-aws %
 
   ^^^ Big update. I am trying to transition sideloaded books on Kobo into Calibre-Web/CWA-loaded state so sidedloaded books are not duplicated when sync first occurs from Calibre-Web. And then reading % and new annotations should sync up to CWA automatically for these books. Will have to run script on Kobo and script on CWA server. Notes in user_data.sh.tpl for creating shelf and updating kobo_synced_books & downloads. Notes in KoboNotes.md on DB structure of Kobo. May make sideloaded books become unsideloaded, or may duplicate books and then transition Bookmark details / other details for annotations / other related data and then delete sideloaded books.
 </details><br>
-
-<details>
-  <summary>Script details here:</summary><br>
-
-  Link to KoboNotes.md
-</details>
 
 ### Reading % Sync
 

@@ -95,8 +95,8 @@ def main(kobo_db, title, assume_yes, dry_run):
         sideloaded_id = book["ContentID"]
 
         cwa_book = kobo.execute("""
-            SELECT ContentID, IsDownloaded, DateCreated FROM content
-            WHERE ___UserID = ?
+            SELECT ContentID, IsDownloaded, ReadStatus
+            FROM content WHERE ___UserID = ?
             AND BookID IS NULL AND Title = ?
         """, (user_id, title,)).fetchall()
 
@@ -109,11 +109,20 @@ def main(kobo_db, title, assume_yes, dry_run):
         
         cwa_id = cwa_book[0]['ContentID']
         downloaded = cwa_book[0]['IsDownloaded']
+        read_status = cwa_book[0]['ReadStatus']
 
-        # Transferred data will be erased when book is downloaded
-        # so ensure download has already occurred
+        # Subentries are not populated into content & volume_shortcovers until
+        # book is downloaded & these IDs are needed to transfer annotations
         if not downloaded:
             print(f"SKIP: CWA-loaded book '{title}' must be downloaded to continue")
+            continue
+        
+        # TODO: Test if this conditional is needed (seems so)
+
+        # Transferred data will be erased when book is first opened
+        # so ensure book has already been opened
+        if read_status == 0:
+            print(f"SKIP: CWA-loaded book '{title}' must have been opened on Kobo to continue")
             continue
 
         transfer_data.append(
@@ -168,21 +177,21 @@ def main(kobo_db, title, assume_yes, dry_run):
 
             print(f"    Transferring content fields")
             kobo.execute("""
-                UPDATE content SET DateLastRead=?, FirstTimeReading=?,
-                ChapterIDBookmarked=?, ReadStatus=?, ___PercentRead=?,
+                UPDATE content SET ReadStateSynced=?,
+                DateLastRead=?, ChapterIDBookmarked=?, ReadStatus=?, ___PercentRead=?,
                 RestOfBookEstimate=?, CurrentChapterEstimate=?, CurrentChapterProgress=?,
                 TimesStartedReading=?, TimeSpentReading=?, LastTimeStartedReading=?
                 WHERE BookID IS NULL AND ContentID=?
             """, (
+                True,  # ReadStateSynced must be true for annotations to persist TODO testing theory
                 content['DateLastRead'],
-                False, # Kobo should consider the book as having already been opened
                 content['ChapterIDBookmarked'],
                 content['ReadStatus'],
                 content['___PercentRead'],
                 content['RestOfBookEstimate'],
                 content['CurrentChapterEstimate'],
                 content['CurrentChapterProgress'],
-                0 if content['___PercentRead'] == 0 else 1,
+                0 if content['___PercentRead'] == 0 else 1, # TimesStartedReading not stored for sideloaded books
                 content['TimeSpentReading'],
                 content['DateCreated'], # LastTimeStartedReading not stored for sideloaded books
                 cwa_id
@@ -206,12 +215,11 @@ def main(kobo_db, title, assume_yes, dry_run):
                 for subentry in subentries
             }
 
-            # Duplicate rows of notable tables replacing sideloaded content ID
+            # Duplicate rows of Bookmark & Setings tables replacing sideloaded content ID
             # with CWA-loaded content ID
             for table, book_id_col in [
                 ("Bookmark", "VolumeID"),
                 ("content_settings", "ContentID"),
-                ("Event", "ContentID"),
             ]:
                 rows = kobo.execute(f"""
                     SELECT * FROM {table}
@@ -227,16 +235,7 @@ def main(kobo_db, title, assume_yes, dry_run):
                     WHERE {book_id_col} = ?
                 """, (cwa_id,)).fetchall()
 
-                if cwa_rows and not (
-                    table == "Event"
-                    and len(cwa_rows) == 1
-                    and cwa_rows[0]['EventType'] == 4
-                ):
-                    # We do not want to transfer data that already exists for the CWA-loaded book
-                    # by accident if the CWA-loaded book has already been opened.
-                    # It is ok tho for just the Event table to already have 1 row where EventType == 4.
-                    # I believe this is the download event. Only exists for CWA-loaded books
-                    # so won't be duplicated during transfer from sideloaded book.
+                if cwa_rows:
                     raise Exception(
                         f"CWA-loaded books should have no state, yet entries found in '{table}'\n"
                         f"  {title=}\n"
@@ -292,6 +291,70 @@ def main(kobo_db, title, assume_yes, dry_run):
 
                 kobo.executemany(insert_sql, values_to_insert)
 
+            # For each row in the Event table for the sideloaded book, populate
+            # a row in the Evenet table for the CWA-loaded book, unless a row of the
+            # EventType already exists for the CWA-loaded book (we expect rows of
+            # EventType 4, 46, 3, 1020, 1021 to already exist from opening the book)
+            # in which case just replace the values for the other fields in the row
+            # with the values for the sideloaded book
+            sideloaded_events = kobo.execute(
+                f"SELECT * FROM Event WHERE ContentID = ? ORDER BY EventType",
+                (sideloaded_id,)
+            ).fetchall()
+            print(f"    Transferring {len(sideloaded_events)} Event entries")
+            cwa_events = kobo.execute(
+                f"SELECT EventType FROM Event WHERE ContentID = ? ORDER BY EventType",
+                (cwa_id,)
+            ).fetchall()
+            cwa_event_types = [cwa_event['EventType'] for cwa_event in cwa_events]
+            for sideloaded_event in sideloaded_events:
+                event_type = sideloaded_event['EventType']
+                if event_type in cwa_event_types:
+                    print(f'        Updating event {event_type}')
+                    kobo.execute("""
+                        UPDATE Event SET FirstOccurrence=?, LastOccurrence=?,
+                        EventCount=?, ExtraData=?, Checksum=? WHERE
+                        EventType=? AND ContentID=?
+                    """, (
+                        sideloaded_event['FirstOccurrence'],
+                        sideloaded_event['LastOccurrence'],
+                        sideloaded_event['EventCount'],
+                        sideloaded_event['ExtraData'],
+                        sideloaded_event['Checksum'],
+                        event_type,
+                        cwa_id
+                    ))
+                else:
+                    print(f'        Inserting event {event_type}')
+                    kobo.execute("""
+                        INSERT INTO Event (EventType, FirstOccurrence, LastOccurrence,
+                        EventCount, ContentID, ExtraData, Checksum)
+                        VALUES (?, ?, ?, ?, ?, ?, ?) 
+                    """, (
+                        event_type,
+                        sideloaded_event['FirstOccurrence'],
+                        sideloaded_event['LastOccurrence'],
+                        sideloaded_event['EventCount'],
+                        cwa_id,
+                        sideloaded_event['ExtraData'],
+                        sideloaded_event['Checksum'],
+                    ))
+            
+            # Debug print
+            cwa_events = kobo.execute(
+                f"SELECT * FROM Event WHERE ContentID = ? ORDER BY EventType",
+                (cwa_id,)
+            ).fetchall()
+            import pprint
+            print('        Sideloaded events:')
+            for event in sideloaded_events:
+                formatted = {k:v for k,v in dict(event).items() if k not in ('ExtraData', 'Checksum', 'ContentID')}
+                print(f"            {formatted}")
+            print('        CWA-loaded events:')
+            for event in cwa_events:
+                formatted = {k:v for k,v in dict(event).items() if k not in ('ExtraData', 'Checksum', 'ContentID')}
+                print(f"            {formatted}")
+
             # Edit the VolumeId in WordList entries from the sideloaded ID
             # to the CWA-loaded ID.
             # Cannot duplicate bc the word itself is the primary key
@@ -331,4 +394,10 @@ if __name__ == "__main__":
 # Ok figuring out how to transfer ChapterIDBookmarked for entries and subentries
 # Try again with book not downloaded and also with it downloaded
 
-# Consider populating LastTimeFinishedReading based on Event
+# Consider populating LastTimeFinishedReading based on Event and FirstTimeReading
+# Cannot determine pattern for FirstTimeReading tho
+
+# It seems that for sideloaded books, annotations are event type 9 but for CWA-loaded they are type 7
+# What does the Checksum represent in Event table?
+
+# Don't forget to test for finished books
