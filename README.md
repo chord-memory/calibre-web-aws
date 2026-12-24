@@ -169,7 +169,7 @@ The EC2 instance ID will output from the `terraform apply` command. Keep track o
 Now visit your Calibre-Web-Automated instance in a browser at the specified domain name.
 
 Login with creds:
-* admin_email/admin_pass from `terraform.tfvars`
+* `admin`/admin_pass from `terraform.tfvars`
 
 <details>
   <summary>Troubleshooting notes:</summary><br>
@@ -186,7 +186,17 @@ Login with creds:
   * View block device attachments via `lsblk` or `fdisk -l` or `blkid`
 </details>
 
+### Deploy New CWA Image
+
+To roll out a changed `docker_image` or other Calibre-Web Compose settings after `terraform apply`, refresh the Compose file on the existing EC2 instance and recreate the CWA container with:
+```
+./scripts/sync.sh deploy i-xxxxxxxx
+```
+This uses AWS Systems Manager, so make sure you are logged into the AWS CLI with the deployment profile. It does not replace the EC2 instance or affect its EBS data volumes. The sync scripts assume the default bucket names listed under [Sync Local Data to AWS](#sync-local-data-to-aws).
+
 ## Sync Local Data to AWS
+
+The sync scripts assume the default bucket names: `cweb-library`, `cweb-ingest`, and `cweb-setup`. Config sync temporarily uses `cweb-config`. If you change the Terraform bucket-name variables, update `scripts/sync.sh` to match.
 
 ### Sync Calibre Desktop Library to Calibre-Web
 
@@ -376,7 +386,33 @@ Note that `SideloadedMode=True` from the `.kobo/Kobo/Kobo eReader.conf` file wil
 <details>
   <summary>See details below on maintaining SideloadedMode style UI while syncing with Calibre-Web:</summary><br>
 
-  TODO. Perhaps have CWA change SideloadedMode back to True after pressing Sync Now on Kobo. See editing of reading_service and cover_image (?) links in config file on the fly in CWA. Or maybe there are other custom options to edit the interface like with NickelMenu. 
+  * Install NickelMenu v0.6.0 to customize the menu 
+    * Download KoboRoot.tgz from [GitHub](https://github.com/pgaskin/NickelMenu/releases)
+    * Put into the .kobo direcoty on the Kobo Clara 2E
+    * Eject the Kobo from your computer & allow automatic install
+  * Configure NickelMenu to hide the Discover tab and Home tab
+    * Add this to .adds/nm/config:
+    ```
+    experimental :menu_main_15505_2_enabled :1
+    experimental :menu_main_15505_4_enabled :0
+    experimental :menu_main_15505_enabled :0
+    experimental :menu_main_15505_0_enabled :0
+    ```
+    * Restart the Kobo for the change to take effect
+  * Configure a patch to block the firmware upgrade requests
+    * Use the [KoboPatch Web UI](https://kp.nicoverbruggen.be/)
+    * Click "Connect my Kobo" > "Select KOBOeReader" > "Patch System Software"
+    * Search for the patch "Block WiFi firmware upgrade"
+    * Click the pencil icon to edit the patch
+    * Add these lines:
+    ```
+      - FindReplaceString:
+          Find: "https://api.kobobooks.com/1.0/UpgradeCheck/%1/%2/%3/%4/%5"
+          Replace: "https://api.kobobooks.com/1.0/UpgradeCheck/%1/%2/k/99.9/5"
+    ```
+    * Select the modified "Block WiFi firmware upgrade" patch
+    * Click "Continue" > "Build Patched Software" > "Write to Kobo"
+
 </details><br>
 
 ## Add Books to Calibre-Web & Kobo

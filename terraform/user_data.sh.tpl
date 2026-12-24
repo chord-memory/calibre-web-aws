@@ -63,34 +63,30 @@ cd $SETUP_MOUNT
 # -------------------------
 # Set initial Calibre-Web admin password
 # -------------------------
-docker-compose run --rm calibre-web bash -c "python3 /app/calibre-web-automated/cps.py -p /config/app.db -s ${admin_user}:${admin_pass}"
+CONFIG_DB="$CONFIG_MOUNT/app.db"
+if [ ! -e "$CONFIG_DB" ]; then
+    docker-compose run --rm calibre-web bash -c "python3 /app/calibre-web-automated/cps.py -p /config/app.db -s ${admin_user}:${admin_pass}"
+else
+    ADMIN_PASSWORD_CHECK=$(docker-compose run --no-deps --rm --entrypoint python3 calibre-web -c 'import sqlite3, sys; from werkzeug.security import check_password_hash; row=sqlite3.connect("/config/app.db").execute("SELECT password FROM user WHERE lower(name)=lower(?)", (sys.argv[1],)).fetchone(); print("missing" if row is None else "default" if check_password_hash(row[0], "admin123") else "changed")' "${admin_user}")
+    ADMIN_PASSWORD_STATE="$${ADMIN_PASSWORD_CHECK##*$'\n'}"
+    case "$ADMIN_PASSWORD_STATE" in
+        default)
+            docker-compose run --rm calibre-web bash -c "python3 /app/calibre-web-automated/cps.py -p /config/app.db -s ${admin_user}:${admin_pass}"
+            ;;
+        missing)
+            echo "No '${admin_user}' user exists; skipping password reset."
+            ;;
+        changed)
+            echo "The '${admin_user}' password is already customized; preserving it."
+            ;;
+        *)
+            echo "Could not determine the '${admin_user}' password state: $ADMIN_PASSWORD_STATE"
+            exit 1
+            ;;
+    esac
+fi
 
 # -------------------------
 # Start services
 # -------------------------
 docker-compose up -d
-
-# -------------------------
-# Generate shelf to add all books to for Kobo Sync
-# -------------------------
-
-# uuid=$(uuidgen)
-# insert into shelf (uuid, name, is_public, user_id, kobo_sync, created, last_modified) values ($uuid, "Admin Sync", 0, 1, 1, datetime('now'), datetime('now'));
-
-# INSERT INTO book_shelf_link (book_id, "order", shelf, date_added) 
-# VALUES 
-#   (61, 1, 1, datetime('now')), 
-#   (37, 2, 1, datetime('now')), 
-#   (56, 3, 1, datetime('now')), 
-#   (54, 4, 1, datetime('now')), 
-#   (48, 5, 1, datetime('now')), 
-#   (53, 6, 1, datetime('now')), 
-#   (40, 7, 1, datetime('now')), 
-#   (29, 8, 1, datetime('now'));
-
-# -------------------------
-# Make Calibre-Web assume all books already downloaded
-# -------------------------
-
-# insert into kobo_synced_books (user_id, book_id) values (1, 61), (1, 37), (1, 56), (1, 54), (1, 48), (1, 53), (1, 40), (1, 29);
-# insert into downloads (user_id, book_id) values (1, 61), (1, 37), (1, 56), (1, 54), (1, 48), (1, 53), (1, 40), (1, 29);

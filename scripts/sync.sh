@@ -188,7 +188,23 @@ elif [[ "$TARGET" == "config" ]]; then
   aws s3 rb $CONFIG_BUCKET_PATH
 
   echo "Config sync complete."
+elif [[ "$TARGET" == "deploy" ]]; then
+  SETUP_BUCKET=cweb-setup
+  SETUP_DIR=/srv/cweb-setup
+  COMPOSE_FILE="$SETUP_DIR/docker-compose.yml"
+  S3_COMPOSE_FILE="s3://$SETUP_BUCKET/docker-compose.yml"
+  CWA_SERVICE=calibre-web
+
+  DEPLOY_COMMAND="aws s3 cp $S3_COMPOSE_FILE $COMPOSE_FILE \
+    && cd $SETUP_DIR \
+    && docker-compose pull $CWA_SERVICE \
+    && docker-compose up -d --force-recreate $CWA_SERVICE"
+
+  echo "Updating Calibre-Web-Automated container ..."
+  run_ssm "$DEPLOY_COMMAND"
+
+  echo "Calibre-Web-Automated deployment complete."
 else
-  echo "Usage: sync.sh [library|config] <instance-id>"
+  echo "Usage: sync.sh [library|ingest|config|deploy] <instance-id>"
   exit 1
 fi
