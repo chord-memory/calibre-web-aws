@@ -287,31 +287,6 @@ Books from Calibre-Web-Automated and will be synced to Kobo when "Sync Now" is c
 
 **⚠️ Note that any sideloaded books synced from Calibre desktop to the Kobo will be duplicated on the Kobo upon syncing ⚠️**.
 
-<details>
-  <summary>See details to safely transition from Calibre desktop to Calibre-Web:</summary><br>
-
-  * Transfer annotations off of Kobo to Calibre desktop via Annotations plugin
-  * Create new Backup Annotations column with `annotations_backup` lookup name
-  * Backup annotations by selecting all books with Annotations and clicking Edit Metadata in Bulk
-    * Search mode: Regular expression
-    * Search Field: `#mm_annotations`
-    * Search for: `(.|\n)*`
-    * Replace with: `\g<0>`
-    * Destination Field: `#annotations_backup`
-    * Can test with Test text field then Apply
-  * Write down current reading postition for in progress books or sync bookmark with KoboUtilities plugin
-  * Note: cannot sync bookmark with KoboUtilies plugin if you have duplicated books via Calibre-Web
-  * Delete all books from Kobo by navigating to Settings > 
-  * Transfer books from Calibre-Web to Kobo by clicking "Sync Now" on Kobo
-  * Open in progress books and manually set them to correct reading position or sync with KoboUtilities plugin
-  * Annotations for previously sideloaded books now live in Calibre Desktop
-  // TODO: Ensure that Annotations for sideloaded books are not deleted when new Annotations get fetched
-
-  ^^^ In progress. We will not need to backup annotations if annotations go to Hardcover now. Reading % sync via KoboUtilities was not working perhaps because books were duplicated. So maybe do this before Syncing. Can test this by deleting all books and restarting. After annotations are backed up ofc. Any way to get Calibe desktop annotations into Hardcover? Prob not. These will be still viewable in Calibe-Web-Automated and Calibre desktop. And annotations could still be synced to Calibre-Desktop if book is added to that library too & metadata not edited between library & ePub
-
-  ^^^ Big update. I am trying to transition sideloaded books on Kobo into Calibre-Web/CWA-loaded state so sidedloaded books are not duplicated when sync first occurs from Calibre-Web. And then reading % and new annotations should sync up to CWA automatically for these books. Will have to run script on Kobo and script on CWA server. Notes in user_data.sh.tpl for creating shelf and updating kobo_synced_books & downloads. Notes in KoboNotes.md on DB structure of Kobo. May make sideloaded books become unsideloaded, or may duplicate books and then transition Bookmark details / other details for annotations / other related data and then delete sideloaded books.
-</details><br>
-
 ### Reading % Sync
 
 If you care about the progress % being synced from Kobo up to Calibre-Web-Automated, you can follow the steps below to ensure the % is being synced.
@@ -417,24 +392,35 @@ Note that `SideloadedMode=True` from the `.kobo/Kobo/Kobo eReader.conf` file wil
 
 ## Add Books to Calibre-Web & Kobo
 
-TODO (just move file to ingest directory locally, run script for copying to EBS)
+* 2 options:
+  * Click the "Upload" button in the Calibre-Web top-nav to select a local file
+  * Sync multiple books from local `~/calibre-ingest` directory with the `sync.sh` script
+* After the books reach Calibre-Web, click "Sync Now" on the Kobo to download them
 
-## Calibre -> Kobo Workflow
+<details>
+  <summary>Running `sync.sh` to sync multiple books from `~/calibre-ingest`:</summary><br>
 
-* Upload new ePubs to Calibre desktop
-* // TODO: aws s3 sync followed by s3 to ebs sync so Calibre-Web has new data
-* Click "Sync Now" on Kobo to send these books to Kobo
-* Calibre-Web will convert them to kePub and store the kePub in Calibre desktop directory
-* // TODO: now need to pull ebs from s3 back to local so kePubs are there?
-* Can still use Calibre desktop to store Annotations
-* Cannot use KoboUtilities edit book metadata & cover bc Calibre-Web loaded book will not be recognized by Calibre desktop on Kobo if book metadata & cover are edited in Calibre desktop
-* When [this PR](https://github.com/janeczku/calibre-web/pull/3381) is merged then book metadata & cover can be edited in Calibre desktop followed by aws s3/ebs sync and "Sync Now" on Kobo
+    Requires the AWS CLI Session Manager plugin. Install using [Homebrew](https://brew.sh/):
+    ```
+    brew update
+    brew install session-manager-plugin
+    session-manager-plugin --version
+    ```
+    Also requires jq: `brew install jq`
 
-^^^ In progress. Annotations should hopefully be on the fly updated to metadata.db or elsewhere viewable by CWA so Calibre Desktop will not be used. Books downloaded from downloader (TODO) or ./scripts/sync.sh ingest (TODO)
+    Execute script:
+    ```
+    # First login to AWS CLI
+    aws sso login --profile jordan-sso
+    export AWS_PROFILE=jordan-sso
+    # Run script (Use EC2 ID)
+    ./scripts/sync.sh ingest i-xxxxxxxx
+    ```
+</details>
 
 ## Build CWA Image
 
-These are personal notes to remind myself how to publish calibre-web-automated images under my GitHub profile to test new features.
+How to publish calibre-web-automated images under my GitHub profile to test new features.
 
 <details>
   <summary>See GHCR publishing steps:</summary><br>
@@ -447,7 +433,7 @@ These are personal notes to remind myself how to publish calibre-web-automated i
 
   Execute:
   ```
-  ./build.sh
+  ./scripts/build.sh
   ```
 
   Note that I manually edited the package to be public in the GitHub UI.
