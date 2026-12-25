@@ -250,8 +250,6 @@ If you have already synced your Kobo with a local Calibre-Web and just deployed 
   Continue with steps below for Kobo Sync Setup. Some steps may be skipped. For example, Kobo Sync should already be turned on, because your configurations were copied from local Calibre-Web to AWS Calibre-Web. Essentially you will just change "Server External Port" from 8083 to 80 and add your new Kobo Sync Token to your Kobo configuration file.
 </details><br>
 
-TODO In progress. For CWA need to sync cwa.db and processed_books as well potentially
-
 Note: If transitioning from a bare metal instance of Calibre-Web-Automated to Calibre-Web-Automated in AWS, the script above may also be used to migrate the state of the base metal Calibre-Web-Automated instance to AWS.
 
 ## Kobo Sync Setup
